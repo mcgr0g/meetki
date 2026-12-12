@@ -1,0 +1,41 @@
+# Python / uv
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+dist/
+build/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# КОНФИДЕНЦИАЛЬНО: Аудио, видео и записи встреч (никогда не коммитить!)
+*.wav
+*.mp3
+*.m4a
+*.aac
+*.ogg
+*.opus
+*.flac
+*.wma
+*.mp4
+*.mkv
+*.mov
+*.webm
+*.avi
+
+# Артефакты диаризации и транскрипты встреч
+*.rttm
+*.srt
+*.vtt
+*.transcript.*
+recordings/
+samples/
+transcripts/
+output/
+tmp/
+
+# IDE / OS
+.DS_Store
+.vscode/
+.idea/
