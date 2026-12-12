@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -49,6 +50,24 @@ SHERPA_EMBEDDING_MODEL = ModelFileSpec(
     repo_id="csukuangfj/speaker-embedding-models",
     filename="wespeaker_en_voxceleb_CAM++.onnx",
     revision="7829dca2f727a909e19d85983779c16db91a8f98",
+)
+
+# Default ungated bilingual (RU + EN) ONNX models for Phase 2 STT (onnx-asr / GigaAM-v4 E2E)
+GIGAAM_V4_REPO_ID = "istupakov/gigaam-v4-onnx"
+GIGAAM_V4_REVISION = "70b2e510c7d756ef5c4d6b98a74a9a8c53775ccf"
+
+GIGAAM_V4_RNNT_INT8_FILES: tuple[ModelFileSpec, ...] = (
+    ModelFileSpec(GIGAAM_V4_REPO_ID, "config.json", GIGAAM_V4_REVISION),
+    ModelFileSpec(GIGAAM_V4_REPO_ID, "v4_rnnt_encoder.int8.onnx", GIGAAM_V4_REVISION),
+    ModelFileSpec(GIGAAM_V4_REPO_ID, "v4_rnnt_e2e_decoder.int8.onnx", GIGAAM_V4_REVISION),
+    ModelFileSpec(GIGAAM_V4_REPO_ID, "v4_rnnt_e2e_joint.int8.onnx", GIGAAM_V4_REVISION),
+    ModelFileSpec(GIGAAM_V4_REPO_ID, "v4_rnnt_e2e_vocab.txt", GIGAAM_V4_REVISION),
+)
+
+GIGAAM_V4_CTC_INT8_FILES: tuple[ModelFileSpec, ...] = (
+    ModelFileSpec(GIGAAM_V4_REPO_ID, "config.json", GIGAAM_V4_REVISION),
+    ModelFileSpec(GIGAAM_V4_REPO_ID, "v4_ctc.int8.onnx", GIGAAM_V4_REVISION),
+    ModelFileSpec(GIGAAM_V4_REPO_ID, "v4_ctc_e2e_vocab.txt", GIGAAM_V4_REVISION),
 )
 
 
@@ -188,6 +207,18 @@ def resolve_hf_snapshot(
         raise
 
 
+def resolve_model_files(
+    specs: Sequence[ModelFileSpec],
+    *,
+    offline_only: bool = False,
+) -> Path:
+    """Resolve a set of files from one HF repo/revision and return their snapshot directory."""
+    if not specs:
+        raise ValueError("specs must not be empty")
+    paths = [resolve_model_file(spec, offline_only=offline_only) for spec in specs]
+    return paths[0].parent
+
+
 def is_file_cached(spec: ModelFileSpec) -> bool:
     """Return True if `spec` is already present in the local Hugging Face cache."""
     try:
@@ -195,6 +226,11 @@ def is_file_cached(spec: ModelFileSpec) -> bool:
         return True
     except ModelNotCachedError:
         return False
+
+
+def are_files_cached(specs: Sequence[ModelFileSpec]) -> bool:
+    """Return True only if every file in `specs` is present in the local HF cache."""
+    return all(is_file_cached(spec) for spec in specs)
 
 
 def is_snapshot_cached(spec: ModelSnapshotSpec) -> bool:

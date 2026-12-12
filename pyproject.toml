@@ -19,6 +19,7 @@ classifiers = [
 dependencies = [
     "huggingface-hub>=0.25.0",
     "numpy>=1.26.0",
+    "onnx-asr[cpu,hub]>=0.6.0",
     "sherpa-onnx>=1.10.30",
     "soundfile>=0.12.1",
 ]
