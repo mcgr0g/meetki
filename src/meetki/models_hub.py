@@ -70,6 +70,15 @@ GIGAAM_V4_CTC_INT8_FILES: tuple[ModelFileSpec, ...] = (
     ModelFileSpec(GIGAAM_V4_REPO_ID, "v4_ctc_e2e_vocab.txt", GIGAAM_V4_REVISION),
 )
 
+# Optional [mlx] bilingual STT models (Qwen3-ASR via mlx-audio)
+QWEN3_ASR_0_6B_MODEL = ModelSnapshotSpec(
+    repo_id="mlx-community/Qwen3-ASR-0.6B-8bit",
+)
+
+QWEN3_ASR_1_7B_MODEL = ModelSnapshotSpec(
+    repo_id="mlx-community/Qwen3-ASR-1.7B-8bit",
+)
+
 
 def _format_offline_hint(target: str, cause: BaseException) -> str:
     return (

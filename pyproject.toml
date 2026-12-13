@@ -24,6 +24,14 @@ dependencies = [
     "soundfile>=0.12.1",
 ]
 
+[project.optional-dependencies]
+mlx = [
+    "mlx-audio>=0.2.0",
+]
+senko = [
+    "senko @ git+https://github.com/narcotic-sh/senko.git",
+]
+
 [project.scripts]
 diarize = "meetki.cli:main"
 

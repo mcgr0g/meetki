@@ -20,6 +20,12 @@ from meetki.audio import (
     get_audio_duration,
     normalized_audio,
 )
+from meetki.diarizers.senko_coreml import (
+    DEFAULT_SENKO_MER_COS,
+    MissingSenkoDependencyError,
+    SenkoDiarizer,
+    run_senko_diarization,
+)
 from meetki.diarizers.sherpa import SherpaDiarizer, run_sherpa_diarization
 from meetki.formatter import (
     RunMetadata,
@@ -33,17 +39,26 @@ from meetki.memory import IsolatedPhaseError, run_in_isolated_process
 from meetki.models_hub import (
     GIGAAM_V4_CTC_INT8_FILES,
     GIGAAM_V4_RNNT_INT8_FILES,
+    QWEN3_ASR_0_6B_MODEL,
+    QWEN3_ASR_1_7B_MODEL,
     SHERPA_EMBEDDING_MODEL,
     SHERPA_SEGMENTATION_MODEL,
     ModelNotCachedError,
     are_files_cached,
     is_file_cached,
+    is_snapshot_cached,
 )
 from meetki.postprocess import postprocess_segments
 from meetki.transcribers.gigaam_onnx import (
     GIGAAM_VARIANTS,
     GigaAMTranscriber,
     run_gigaam_transcription,
+)
+from meetki.transcribers.qwen_mlx import (
+    QWEN_VARIANTS,
+    MissingMlxDependencyError,
+    QwenMlxTranscriber,
+    run_qwen_transcription,
 )
 
 SUBCOMMANDS = frozenset({"run", "warmup", "doctor"})
@@ -146,6 +161,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="Speaker diarization backend (default: sherpa).",
     )
     run_parser.add_argument(
+        "--mer-cos",
+        type=float,
+        default=DEFAULT_SENKO_MER_COS,
+        help=f"Cosine merge threshold for --diarizer senko (default: {DEFAULT_SENKO_MER_COS}).",
+    )
+    run_parser.add_argument(
         "-p",
         "--prompt",
         default=None,
@@ -221,21 +242,17 @@ def _cmd_run(args: argparse.Namespace) -> int:
         print(f"Error: audio file not found: {audio_path}", file=sys.stderr)
         return 1
 
-    if args.diarizer != "sherpa":
-        print(
-            f"Error: diarizer {args.diarizer!r} is not installed yet. "
-            "Install optional [senko] extra or use --diarizer sherpa.",
-            file=sys.stderr,
+    if args.diarizer == "senko" and importlib.util.find_spec("senko") is None:
+        raise MissingSenkoDependencyError(
+            "Optional backend `[senko]` is not installed. "
+            'Install it with `uv sync --extra senko` or `uv tool install "meetki[senko] @ ..."`.'
         )
-        return 1
 
-    if args.stt not in GIGAAM_VARIANTS:
-        print(
-            f"Error: STT backend {args.stt!r} is not installed yet. "
-            "Install optional [mlx] extra or use --stt gigaam-v4 / gigaam-v4-ctc.",
-            file=sys.stderr,
+    if args.stt in QWEN_VARIANTS and importlib.util.find_spec("mlx_audio") is None:
+        raise MissingMlxDependencyError(
+            "Optional backend `[mlx]` (`mlx-audio`) is not installed. "
+            'Install it with `uv sync --extra mlx` or `uv tool install "meetki[mlx] @ ..."`.'
         )
-        return 1
 
     speaker_map = parse_speaker_map(args.speaker_map)
     md_path, json_path = _resolve_output_paths(audio_path, args.output, args.format)
@@ -254,13 +271,23 @@ def _cmd_run(args: argparse.Namespace) -> int:
             f"[meetki] Phase 1/2: Diarization ({args.diarizer}, speakers={spk_label})...",
             quiet=quiet,
         )
-        diar_res = run_in_isolated_process(
-            run_sherpa_diarization,
-            wav_path,
-            num_speakers=args.speakers,
-            threshold=args.threshold,
-            quiet=quiet,
-        )
+        if args.diarizer == "senko":
+            diar_res = run_in_isolated_process(
+                run_senko_diarization,
+                wav_path,
+                num_speakers=args.speakers,
+                threshold=args.threshold,
+                mer_cos=args.mer_cos,
+                quiet=quiet,
+            )
+        else:
+            diar_res = run_in_isolated_process(
+                run_sherpa_diarization,
+                wav_path,
+                num_speakers=args.speakers,
+                threshold=args.threshold,
+                quiet=quiet,
+            )
         _log(
             f"[meetki] Phase 1 done in {diar_res.elapsed_sec:.1f}s "
             f"(peak RSS: {diar_res.peak_rss_mb:.0f} MB, raw segments: {len(diar_res.value)}).",
@@ -272,14 +299,24 @@ def _cmd_run(args: argparse.Namespace) -> int:
             f"[meetki] Phase 2/2: STT ({args.stt}, turns: {len(turns)})...",
             quiet=quiet,
         )
-        stt_res = run_in_isolated_process(
-            run_gigaam_transcription,
-            wav_path,
-            turns,
-            variant=args.stt,
-            prompt=args.prompt,
-            quiet=quiet,
-        )
+        if args.stt in QWEN_VARIANTS:
+            stt_res = run_in_isolated_process(
+                run_qwen_transcription,
+                wav_path,
+                turns,
+                variant=args.stt,
+                prompt=args.prompt,
+                quiet=quiet,
+            )
+        else:
+            stt_res = run_in_isolated_process(
+                run_gigaam_transcription,
+                wav_path,
+                turns,
+                variant=args.stt,
+                prompt=args.prompt,
+                quiet=quiet,
+            )
         _log(
             f"[meetki] Phase 2 done in {stt_res.elapsed_sec:.1f}s "
             f"(peak RSS: {stt_res.peak_rss_mb:.0f} MB, utterances: {len(stt_res.value)}).",
@@ -319,29 +356,23 @@ def _cmd_run(args: argparse.Namespace) -> int:
 def _cmd_warmup(args: argparse.Namespace) -> int:
     quiet: bool = args.quiet
 
-    if args.diarizer != "sherpa" and not args.all:
-        print(
-            f"Error: diarizer {args.diarizer!r} is not installed yet.",
-            file=sys.stderr,
-        )
-        return 1
+    if args.all or args.diarizer == "sherpa":
+        _log("[meetki] Downloading sherpa-onnx diarization weights into HF cache...", quiet=quiet)
+        SherpaDiarizer().warmup()
+        _log("[meetki] sherpa-onnx weights ready.", quiet=quiet)
+
+    if args.diarizer == "senko":
+        _log("[meetki] Warming up senko CoreML diarizer...", quiet=quiet)
+        SenkoDiarizer().warmup()
+        _log("[meetki] senko weights ready.", quiet=quiet)
 
     stt_targets = list(GIGAAM_VARIANTS) if args.all else [args.stt]
     for stt_name in stt_targets:
-        if stt_name not in GIGAAM_VARIANTS:
-            print(
-                f"Error: STT backend {stt_name!r} is not installed yet.",
-                file=sys.stderr,
-            )
-            return 1
-
-    _log("[meetki] Downloading sherpa-onnx diarization weights into HF cache...", quiet=quiet)
-    SherpaDiarizer().warmup()
-    _log("[meetki] sherpa-onnx weights ready.", quiet=quiet)
-
-    for stt_name in stt_targets:
         _log(f"[meetki] Downloading {stt_name} weights into HF cache...", quiet=quiet)
-        GigaAMTranscriber(variant=stt_name).warmup()
+        if stt_name in QWEN_VARIANTS:
+            QwenMlxTranscriber(variant=stt_name).warmup()
+        else:
+            GigaAMTranscriber(variant=stt_name).warmup()
         _log(f"[meetki] {stt_name} weights ready.", quiet=quiet)
 
     print(f"Warmup complete (HF cache: {hf_constants.HF_HUB_CACHE}).")
@@ -381,6 +412,11 @@ def _cmd_doctor() -> int:
     has_mlx = importlib.util.find_spec("mlx_audio") is not None
     has_senko = importlib.util.find_spec("senko") is not None
     print(f"Optional [mlx] (mlx-audio): {'installed' if has_mlx else 'not installed'}")
+    if has_mlx:
+        q06_ok = is_snapshot_cached(QWEN3_ASR_0_6B_MODEL)
+        q17_ok = is_snapshot_cached(QWEN3_ASR_1_7B_MODEL)
+        print(f"Model qwen3-0.6b:          {_status(q06_ok, 'diarize warmup --stt qwen3-0.6b')}")
+        print(f"Model qwen3-1.7b:          {_status(q17_ok, 'diarize warmup --stt qwen3-1.7b')}")
     print(f"Optional [senko]:           {'installed' if has_senko else 'not installed'}")
 
     return 0 if ok else 1
@@ -403,7 +439,14 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _cmd_warmup(args)
         if args.command == "doctor":
             return _cmd_doctor()
-    except (ModelNotCachedError, AudioError, FileNotFoundError, ValueError) as exc:
+    except (
+        ModelNotCachedError,
+        MissingMlxDependencyError,
+        MissingSenkoDependencyError,
+        AudioError,
+        FileNotFoundError,
+        ValueError,
+    ) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 1
     except IsolatedPhaseError as exc:

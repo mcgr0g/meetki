@@ -165,10 +165,10 @@ diarize doctor
 - [x] Реализовать `diarize warmup` и `diarize doctor`.
 
 ### Milestone 4: Опциональные бэкенды `[mlx]` (`Qwen3-ASR`) и `[senko]`
-- [ ] Добавить optional extra `[mlx]` с поддержкой `mlx-community/Qwen3-ASR-0.6B-8bit` и `mlx-community/Qwen3-ASR-1.7B-8bit`:
+- [x] Добавить optional extra `[mlx]` с поддержкой `mlx-community/Qwen3-ASR-0.6B-8bit` и `mlx-community/Qwen3-ASR-1.7B-8bit`:
   - передача `--prompt` (список английских терминов, названий микросервисов, имён участников);
   - периодический сброс кэша `mlx.core.clear_cache()` каждые N реплик, чтобы пиковая Unified Memory на часовом файле держалась строго `< 3.5 ГБ`.
-- [ ] Добавить optional extra `[senko]` для сверхбыстрой CoreML-диаризации (`device="coreml"`), с понятной ошибкой при вызове `--diarizer senko`, если extra не установлен.
+- [x] Добавить optional extra `[senko]` для сверхбыстрой CoreML-диаризации (`device="coreml"`), с понятной ошибкой при вызове `--diarizer senko`, если extra не установлен.
 
 ### Milestone 5: End-to-End проверка памяти и билингвальный Smoke-тест
 - [ ] Реализовать `tests/test_e2e_smoke.py`:
