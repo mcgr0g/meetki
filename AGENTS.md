@@ -2,7 +2,7 @@
 
 Этот репозиторий (`meetki`) содержит локальный CLI-инструмент **`diarize`** и агентский навык **`diarize`** (`skills/diarize/SKILL.md`) для офлайн-диаризации и билингвальной (RU + EN) транскрибации записей рабочих встреч на macOS (Apple Silicon).
 
-Подробный пошаговый план реализации и ТЗ находятся в [ROADMAP.md](./ROADMAP.md). Перед началом или продолжением разработки сверяйся с ним и отмечай выполненные этапы.
+Карта проекта и команды разработки находятся в [docs/agents_bootstrap.md](./docs/agents_bootstrap.md). Подробности пайплайна и реестр моделей описаны в [docs/architecture.md](./docs/architecture.md) и [docs/models.md](./docs/models.md).
 
 ---
 

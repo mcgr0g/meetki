@@ -121,6 +121,26 @@ diarize meeting.m4a --stt qwen3-1.7b --prompt "Kubernetes, gRPC, ClickHouse, В�
 
 ---
 
+## Choosing a Backend
+
+### Speech-to-Text (`--stt`)
+
+| Backend | Extra | Peak RAM | `--prompt` | Best for |
+| --- | --- | --- | --- | --- |
+| `gigaam-v4` *(default)* | built-in | ~0.5 GB | No | Fast (~25× realtime) CPU transcription of Russian meetings with punctuation and everyday English terms |
+| `gigaam-v4-ctc` | built-in | ~0.4 GB | No | Fastest lightweight CTC alternative when speed matters most |
+| `qwen3-0.6b` | `[mlx]` | ~1.5–2 GB | Yes | Lighter Apple Silicon GPU option with custom vocabulary prompting |
+| `qwen3-1.7b` | `[mlx]` | ~2.5–3.2 GB | Yes | Dense RU + EN code-switching, heavy technical jargon, internal service names, and speaker name biasing via `--prompt` |
+
+If `gigaam-v4` already gives clean results on your meetings, you do not need to install `[mlx]`. Add `[mlx]` when meetings mix Russian and English heavily within the same sentence or rely on domain-specific terminology that benefits from `--prompt`.
+
+### Diarization (`--diarizer`)
+
+- **`sherpa` *(default)*** — CPU ONNX (`pyannote-segmentation-3.0` + `CAM++`), no `torch` dependency, ~0.85 GB peak RAM on 30-min audio, supports both auto-detection (`--speakers 0`) and fixed speaker counts (`--speakers N` for 5–6+ participants).
+- **`senko` *(`[senko]` extra)*** — CoreML-accelerated diarization on Apple Silicon (`--mer-cos` merge threshold, default `0.875`); faster on long recordings, but pulls `torch` into the environment.
+
+---
+
 ## Benchmarks (Apple Silicon)
 
 Measured 100% offline on **Apple M5** with default backends (`--diarizer sherpa --stt gigaam-v4`, isolated `spawn` phases):
@@ -139,4 +159,4 @@ uv sync
 .venv/bin/ruff check src tests
 ```
 
-See [ROADMAP.md](./ROADMAP.md) and [AGENTS.md](./AGENTS.md) for architecture details and development rules.
+See [docs/architecture.md](./docs/architecture.md), [docs/models.md](./docs/models.md), and [AGENTS.md](./AGENTS.md) for pipeline details, pinned model revisions, and development rules.
