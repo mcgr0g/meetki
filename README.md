@@ -2,12 +2,142 @@
 
 Offline speaker diarization and bilingual (RU + EN) meeting transcription CLI for macOS (Apple Silicon).
 
-See [ROADMAP.md](./ROADMAP.md) for the architecture and implementation plan.
+Designed to process 1–3 hour meetings with 5–6+ speakers **strictly under 4.0 GB peak RAM** by isolating diarization (Phase 1) and chunked STT (Phase 2) in separate `spawn` processes, using the standard Hugging Face CLI cache (`~/.cache/huggingface/hub`) for 100% offline execution inside AI-agent sandboxes.
+
+---
+
+## Prerequisites
+
+- macOS on Apple Silicon (`arm64`)
+- Python `3.11–3.13` managed via [`uv`](https://docs.astral.sh/uv/)
+- `ffmpeg` / `ffprobe`:
+  ```bash
+  brew install ffmpeg
+  ```
+
+---
+
+## Installation & Updates (GitHub only)
+
+`meetki` is a private tool distributed directly from GitHub via `uv tool` (no PyPI publishing).
+
+### Base install (lightweight, ~0.9 GB peak RAM — `sherpa-onnx` + `GigaAM-v4`)
+
+```bash
+uv tool install git+ssh://git@github.com/mcgr0g/meetki.git
+```
+
+### With optional `[mlx]` backend (`Qwen3-ASR-0.6B/1.7B-8bit` + `--prompt`)
+
+```bash
+uv tool install "meetki[mlx] @ git+ssh://git@github.com/mcgr0g/meetki.git"
+```
+
+### With optional `[senko]` CoreML diarizer
+
+```bash
+uv tool install "meetki[mlx,senko] @ git+ssh://git@github.com/mcgr0g/meetki.git"
+```
+
+### Updating on your work / home Mac
+
+```bash
+uv tool upgrade meetki
+```
+
+---
+
+## First-Time Model Warmup
+
+Run once in a regular terminal (with network access; respects system `HTTP_PROXY` / `HTTPS_PROXY`) to populate the standard Hugging Face cache (`~/.cache/huggingface/hub`):
+
+```bash
+# Default models (sherpa-onnx pyannote-3.0 + CAM++ & GigaAM-v4 E2E RNNT int8)
+diarize warmup
+
+# Optional: also cache GigaAM-v4 CTC
+diarize warmup --all
+
+# Optional (if [mlx] extra is installed):
+diarize warmup --stt qwen3-1.7b
+
+# Verify environment & cached models
+diarize doctor
+```
+
+After warmup, `diarize <audio>` runs **100% offline** (including inside `enclave` / AGY sandboxes without network access or `~/.cache/huggingface/token` read permission).
+
+---
+
+## Connecting the Agent Skill (`diarize`)
+
+Link `skills/diarize` into both **T3 Code + Antigravity** and **oh-my-pi (`omp.sh`)**:
+
+```bash
+# Clone the repo once (e.g. into ~/projects/meetki)
+git clone git@github.com:mcgr0g/meetki.git ~/projects/meetki
+
+# T3 Code + Antigravity (AGY)
+mkdir -p ~/.gemini/config/skills
+ln -sfn ~/projects/meetki/skills/diarize ~/.gemini/config/skills/diarize
+
+# oh-my-pi (omp.sh)
+mkdir -p ~/.omp/agent/skills
+ln -sfn ~/projects/meetki/skills/diarize ~/.omp/agent/skills/diarize
+```
+
+---
+
+## Usage
+
+```bash
+# Basic transcription (writes meeting.transcript.md, prints <=20-line summary to stdout)
+diarize meeting.m4a
+
+# Specify exact speaker count (recommended for 5–6+ participants)
+diarize meeting.m4a --speakers 6
+
+# Rename speakers and export both Markdown and JSON
+diarize meeting.m4a -s 4 --format both --speaker-map "SPEAKER_01=Влад,SPEAKER_02=Алексей"
+
+# Use faster CTC variant or Qwen3-ASR with custom vocabulary prompt ([mlx])
+diarize meeting.m4a --stt gigaam-v4-ctc
+diarize meeting.m4a --stt qwen3-1.7b --prompt "Kubernetes, gRPC, ClickHouse, Влад, Алексей"
+```
+
+### Key Flags
+
+| Flag | Default | Description |
+| --- | --- | --- |
+| `-s, --speakers INT` | `0` | Exact number of speakers (`0` = auto-detect via `--threshold`) |
+| `--threshold FLOAT` | `0.5` | Clustering threshold for `sherpa-onnx` when `--speakers 0` |
+| `--stt` | `gigaam-v4` | `gigaam-v4`, `gigaam-v4-ctc`, `qwen3-0.6b`, `qwen3-1.7b` |
+| `--diarizer` | `sherpa` | `sherpa` (default CPU ONNX) or `senko` (optional CoreML) |
+| `--mer-cos FLOAT` | `0.875` | Cosine merge threshold for `--diarizer senko` |
+| `-p, --prompt TEXT` | — | Vocabulary/context prompt (passed to Qwen3-ASR and recorded in MD header) |
+| `-o, --output PATH` | `<dir>/<stem>.transcript.md` | Output file path |
+| `-f, --format` | `md` | Output format on disk: `md`, `json`, or `both` |
+| `--speaker-map TEXT` | — | Rename speakers: `"SPEAKER_01=Name1,SPEAKER_02=Name2"` |
+| `-q, --quiet` | `false` | Suppress progress logs on `stderr` |
+
+---
 
 ## Benchmarks (Apple Silicon)
 
-Measured offline on **Apple M5** with default backends (`--diarizer sherpa --stt gigaam-v4`, isolated `spawn` phases):
+Measured 100% offline on **Apple M5** with default backends (`--diarizer sherpa --stt gigaam-v4`, isolated `spawn` phases):
 
 | Audio length | Speakers / Segments | Phase 1: Diarization (`sherpa`) | Phase 2: STT (`gigaam-v4` int8) | Total time (speed) | Overall Peak RAM |
 | --- | --- | --- | --- | --- | --- |
 | `00:30:20` (`.m4a`, RU + EN) | 3 / 364 | 55.4 s · **857 MB** RSS | 16.4 s · **467 MB** RSS | **72.4 s** (~25× realtime) | **857 MB** (hard cap: 4096 MB) |
+
+---
+
+## Development
+
+```bash
+uv sync
+.venv/bin/pytest -v
+.venv/bin/ruff check src tests
+```
+
+See [ROADMAP.md](./ROADMAP.md) and [AGENTS.md](./AGENTS.md) for architecture details and development rules.
