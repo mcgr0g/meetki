@@ -1,11 +1,6 @@
 ---
 name: diarize
-description: >-
-  Offline speaker diarization and bilingual (RU + EN) transcription of meeting audio/video
-  recordings using the local `diarize` CLI (`meetki`). Use whenever the user asks to transcribe,
-  diarize, decode, or summarize a meeting recording, voice memo, call, or video file
-  (.m4a, .mp3, .wav, .ogg, .flac, .mp4, .mkv, .webm) — расшифровка записей встреч,
-  транскрибация аудио и видео, диаризация спикеров, протокол и саммари созвона.
+description: Offline speaker diarization and bilingual (Russian + English) transcription of meeting audio and video recordings, producing speaker-attributed transcripts and summaries.
 ---
 
 # `diarize` — Offline Meeting Diarization & Bilingual (RU + EN) Transcription

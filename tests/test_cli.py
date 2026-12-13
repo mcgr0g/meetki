@@ -111,3 +111,23 @@ def test_cli_run_writes_files_and_prints_compact_summary(
     data = json.loads(json_file.read_text("utf-8"))
     assert len(data["segments"]) == 2
     assert data["segments"][1]["speaker"] == "Алексей"
+
+
+def test_cli_install_skill(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setattr(Path, "home", staticmethod(lambda: tmp_path))
+
+    code = main(["install-skill"])
+    out = capsys.readouterr().out
+    assert code == 0
+
+    agy_skill = tmp_path / ".gemini" / "config" / "skills" / "diarize" / "SKILL.md"
+    omp_skill = tmp_path / ".omp" / "agent" / "skills" / "diarize" / "SKILL.md"
+    assert agy_skill.is_file()
+    assert omp_skill.is_file()
+    assert "name: diarize" in agy_skill.read_text(encoding="utf-8")
+    assert str(agy_skill) in out
+    assert str(omp_skill) in out

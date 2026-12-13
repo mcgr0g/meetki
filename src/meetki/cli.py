@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import importlib.resources
 import importlib.util
 import platform
 import sys
@@ -61,7 +62,7 @@ from meetki.transcribers.qwen_mlx import (
     run_qwen_transcription,
 )
 
-SUBCOMMANDS = frozenset({"run", "warmup", "doctor"})
+SUBCOMMANDS = frozenset({"run", "warmup", "doctor", "install-skill"})
 STT_CHOICES = ("gigaam-v4", "gigaam-v4-ctc", "qwen3-0.6b", "qwen3-1.7b")
 DIARIZER_CHOICES = ("sherpa", "senko")
 FORMAT_CHOICES = ("md", "json", "both")
@@ -230,6 +231,22 @@ def build_parser() -> argparse.ArgumentParser:
     subparsers.add_parser(
         "doctor",
         help="Check ffmpeg, Hugging Face cache status, and optional backends.",
+    )
+
+    # --- install-skill ---
+    skill_parser = subparsers.add_parser(
+        "install-skill",
+        help="Install the bundled `diarize` agent skill for AGY and/or omp.sh.",
+    )
+    skill_parser.add_argument(
+        "--agy",
+        action="store_true",
+        help="Install into ~/.gemini/config/skills/diarize (T3 Code + AGY).",
+    )
+    skill_parser.add_argument(
+        "--omp",
+        action="store_true",
+        help="Install into ~/.omp/agent/skills/diarize (oh-my-pi / omp.sh).",
     )
 
     return parser
@@ -422,6 +439,42 @@ def _cmd_doctor() -> int:
     return 0 if ok else 1
 
 
+def _load_bundled_skill() -> str:
+    """Load `SKILL.md` from installed wheel package data (or repo root in editable mode)."""
+    try:
+        data_file = importlib.resources.files("meetki").joinpath("data", "SKILL.md")
+        if data_file.is_file():
+            return data_file.read_text(encoding="utf-8")
+    except Exception:
+        pass
+
+    repo_skill = Path(__file__).resolve().parents[2] / "skills" / "diarize" / "SKILL.md"
+    if repo_skill.is_file():
+        return repo_skill.read_text(encoding="utf-8")
+
+    raise FileNotFoundError("Bundled `SKILL.md` was not found in the installed `meetki` package.")
+
+
+def _cmd_install_skill(args: argparse.Namespace) -> int:
+    install_agy = args.agy or (not args.agy and not args.omp)
+    install_omp = args.omp or (not args.agy and not args.omp)
+
+    content = _load_bundled_skill()
+    home = Path.home()
+    targets: list[Path] = []
+    if install_agy:
+        targets.append(home / ".gemini" / "config" / "skills" / "diarize" / "SKILL.md")
+    if install_omp:
+        targets.append(home / ".omp" / "agent" / "skills" / "diarize" / "SKILL.md")
+
+    for target in targets:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(content, encoding="utf-8")
+        print(f"Installed skill: {target}")
+
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     raw_argv = list(sys.argv[1:] if argv is None else argv)
     normalized = _normalize_argv(raw_argv)
@@ -439,6 +492,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _cmd_warmup(args)
         if args.command == "doctor":
             return _cmd_doctor()
+        if args.command == "install-skill":
+            return _cmd_install_skill(args)
     except (
         ModelNotCachedError,
         MissingMlxDependencyError,

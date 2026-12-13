@@ -71,20 +71,19 @@ After warmup, `diarize <audio>` runs **100% offline** (including inside `enclave
 
 ## Connecting the Agent Skill (`diarize`)
 
-Link `skills/diarize` into both **T3 Code + Antigravity** and **oh-my-pi (`omp.sh`)**:
+The `SKILL.md` file is bundled directly inside the `meetki` package, so you do **not** need to clone this repository on a second Mac:
 
 ```bash
-# Clone the repo once (e.g. into ~/projects/meetki)
-git clone git@github.com:mcgr0g/meetki.git ~/projects/meetki
+# Install the skill for both T3 Code + Antigravity (~/.gemini/config/skills/diarize)
+# and oh-my-pi / omp.sh (~/.omp/agent/skills/diarize):
+diarize install-skill
 
-# T3 Code + Antigravity (AGY)
-mkdir -p ~/.gemini/config/skills
-ln -sfn ~/projects/meetki/skills/diarize ~/.gemini/config/skills/diarize
-
-# oh-my-pi (omp.sh)
-mkdir -p ~/.omp/agent/skills
-ln -sfn ~/projects/meetki/skills/diarize ~/.omp/agent/skills/diarize
+# Or install selectively:
+diarize install-skill --agy
+diarize install-skill --omp
 ```
+
+After upgrading `meetki` (`uv tool upgrade meetki`), re-run `diarize install-skill` to refresh the installed skill file.
 
 ---
 
